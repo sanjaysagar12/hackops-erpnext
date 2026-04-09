@@ -1,0 +1,32 @@
+version: "3.7"
+services:
+  mariadb:
+    image: mariadb:10.6
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --character-set-client-handshake=FALSE
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    volumes:
+      - mariadb-data:/var/lib/mysql
+
+  redis-cache:
+    image: redis:alpine
+    ports:
+      - "13000:6379"
+
+  redis-queue:
+    image: redis:alpine
+    ports:
+      - "11000:6379"
+
+  redis-socketio:
+    image: redis:alpine
+    ports:
+      - "12000:6379"
+
+volumes:
+  mariadb-data:

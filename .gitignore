@@ -1,0 +1,51 @@
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+*.pdb
+*.pyo
+*.egg-info/
+*.egg
+
+# Node
+node_modules/
+.npm/
+.yarn/
+.yarn-integrity
+
+# Logs
+*.log
+logs/
+
+# OS/IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Bench/runtime
+frappe-bench/env/
+frappe-bench/sites/
+frappe-bench/archived/
+frappe-bench/config/pids/
+frappe-bench/config/scheduler_process
+frappe-bench/pids/
+frappe-bench/Procfile
+frappe-bench/redis_cache.conf
+frappe-bench/redis_queue.conf
+frappe-bench/redis_socketio.conf
+frappe-bench/node_modules/
+frappe-bench/sites/**/*.log
+frappe-bench/sites/**/private/
+frappe-bench/sites/**/public/
+frappe-bench/sites/**/assets/
+
+# Build artifacts
+frappe-bench/apps/**/dist/
+frappe-bench/apps/**/public/dist/
