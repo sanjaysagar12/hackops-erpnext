@@ -144,35 +144,38 @@ def _generate_draft(api_key: str, vendor: dict[str, Any], items: list[dict[str, 
 	).format(
 		vendor=vendor.get("supplier") or "Supplier",
 		items="\n".join(
-			"- {name} ({qty})".format(name=i.get("item_name") or i.get("item_code"), qty=i.get("qty") or "")
+			"- {name} ({code}), qty {qty}, delivery {delivery}".format(
+				name=i.get("item_name") or i.get("item_code") or "Item",
+				code=i.get("item_code") or "",
+				qty=i.get("qty") or "",
+				delivery=i.get("delivery_date") or "",
+			)
 			for i in items
 		)
 		or "- Items list not provided",
 	)
 
 	prompt = _build_prompt(vendor, items)
-	url = (
-		"https://generativelanguage.googleapis.com/v1beta/models/"
-		"gemini-3.1-flash-lite-preview:generateContent?key={0}".format(api_key)
-	)
+	url = "https://router.huggingface.co/v1/chat/completions"
 	payload = {
-		"contents": [{"role": "user", "parts": [{"text": prompt}]}],
-		"generationConfig": {
-			"temperature": 0.6,
-			"maxOutputTokens": 512,
-			"responseMimeType": "application/json"
-		},
+		"model": "meta-llama/Meta-Llama-3-70B-Instruct",
+		"messages": [{"role": "user", "content": prompt}],
+		"temperature": 0.6,
+		"max_tokens": 512,
+	}
+	headers = {
+		"Authorization": "Bearer {0}".format(api_key),
+		"Content-Type": "application/json",
 	}
 
 	try:
-		response = requests.post(url, json=payload, timeout=20)
+		response = requests.post(url, json=payload, headers=headers, timeout=20)
 		response.raise_for_status()
 		data = response.json()
 		text = (
-			data.get("candidates", [{}])[0]
-			.get("content", {})
-			.get("parts", [{}])[0]
-			.get("text", "")
+			data.get("choices", [{}])[0]
+			.get("message", {})
+			.get("content", "")
 		)
 		draft = _extract_json(text) or {}
 	except Exception:
@@ -186,12 +189,12 @@ def _generate_draft(api_key: str, vendor: dict[str, Any], items: list[dict[str, 
 
 @frappe.whitelist()
 def generate_rfq_drafts(final_data: Any) -> dict[str, list[dict[str, str]]]:
-	print("Generating RFQ drafts using Gemini API...")
+	print("Generating RFQ drafts using Hugging Face API...")
 	data = frappe.parse_json(final_data) or {}
 	items = data.get("items") or []
 	vendors = data.get("vendors") or []
 
-	api_key = _get_env_value("GEMINI_API_KEY")
+	api_key = _get_env_value("HF_API_KEY")
 
 	drafts = []
 	for vendor in vendors:
