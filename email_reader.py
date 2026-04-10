@@ -22,12 +22,14 @@ if not EMAIL or not APP_PASSWORD:
 def fetch_vendor_replies():
     replies = []
 
+
+    import pathlib
+    attachments_dir = os.path.join(os.path.dirname(__file__), "downloaded_attachments")
+    os.makedirs(attachments_dir, exist_ok=True)
+
     with MailBox("imap.gmail.com").login(EMAIL, APP_PASSWORD) as mailbox:
-
         print("\n📥 Checking emails...\n")
-
         for msg in mailbox.fetch(limit=30, reverse=True):
-
             subject = msg.subject or ""
             body = msg.text if msg.text else msg.html
             from_email = ""
@@ -48,7 +50,6 @@ def fetch_vendor_replies():
 
             # Improved filter (robust)
             if any(keyword in subject.lower() for keyword in ["rfq", "quote", "quotation"]):
-				
                 if body:
                     rfq_id = ""
                     match = re.search(r"RFQ-ID\s*[:#-]?\s*([A-Za-z0-9-]+)", subject, re.IGNORECASE)
@@ -62,9 +63,16 @@ def fetch_vendor_replies():
                         content_type = getattr(attachment, "content_type", "") or ""
                         if content_type.lower().startswith("application/pdf"):
                             payload = getattr(attachment, "payload", b"") or b""
+                            filename = getattr(attachment, "filename", "") or f"attachment_{rfq_id or 'unknown'}.pdf"
+                            safe_filename = re.sub(r'[^\w\-.]', '_', filename)
+                            file_path = os.path.join(attachments_dir, safe_filename)
+                            # Save PDF to disk
+                            with open(file_path, "wb") as f:
+                                f.write(payload)
                             attachments.append(
                                 {
-                                    "filename": getattr(attachment, "filename", "") or "",
+                                    "filename": safe_filename,
+                                    "file_path": file_path,
                                     "mime_type": content_type,
                                     "data_b64": base64.b64encode(payload).decode("ascii")
                                 }
@@ -82,8 +90,6 @@ def fetch_vendor_replies():
                         }
                     )
 
-            # Stop after 10 replies
-            if len(replies) == 10:
-                break
-
+        # Only keep the last 5 relevant replies
+        replies = replies[:5]
     return replies

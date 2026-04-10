@@ -79,12 +79,10 @@ def _normalize_reply(reply, fallback_supplier: str, fallback_email: str) -> dict
 	}
 
 
-def _score_reply_with_gemini(text: str, items: list, attachments: list) -> dict:
-	api_key = _get_env_value("GEMINI_API_KEY")
-	url = (
-		"https://generativelanguage.googleapis.com/v1beta/models/"
-		"gemini-3.1-flash-lite-preview:generateContent?key={0}".format(api_key)
-	)
+def _score_reply_with_huggingface(text: str, items: list, attachments: list) -> dict:
+	print("..... (Hugging Face scoring)")
+	api_key = _get_env_value("HF_API_KEY")
+	url = "https://router.huggingface.co/v1/chat/completions"
 
 	items_text = json.dumps(items or [], ensure_ascii=False)
 	text_block = text or ""
@@ -96,38 +94,41 @@ def _score_reply_with_gemini(text: str, items: list, attachments: list) -> dict:
 		"breakdown: object with numeric sub-scores.\n"
 		"extracted: object with fields price_per_unit, total_cost, delivery_days, payment_terms, warranty, quality, compliance, risk.\n"
 		"Use the response text and any attached PDF content.\n"
-		"Items JSON: {items}\n"
-		"Response Text: {text}\n"
-	).format(items=items_text, text=text_block)
+		f"Items JSON: {items_text}\n"
+		f"Response Text: {text_block}\n"
+	)
 
-	parts = [{"text": prompt}]
-	for attachment in attachments or []:
-		mime_type = attachment.get("mime_type") or "application/pdf"
-		data_b64 = attachment.get("data_b64") or ""
-		if data_b64:
-			parts.append(
-				{"inline_data": {"mime_type": mime_type, "data": data_b64}}
-			)
+	# Attachments are not directly supported in text, so mention their presence
+	if attachments:
+		prompt += f"\nPDF Attachments: {', '.join([a.get('filename','') for a in attachments])} (content available as base64 if needed)"
 
 	payload = {
-		"contents": [{"role": "user", "parts": parts}],
-		"generationConfig": {
-			"temperature": 0.2,
-			"maxOutputTokens": 512,
-			"responseMimeType": "application/json"
-		}
+		"model": "meta-llama/Meta-Llama-3-70B-Instruct",
+		"messages": [
+			{"role": "user", "content": prompt}
+		],
+		"max_tokens": 512,
+		"temperature": 0.2
+	}
+
+	headers = {
+		"Authorization": f"Bearer {api_key}",
+		"Content-Type": "application/json"
 	}
 
 	try:
-		response = requests.post(url, json=payload, timeout=30)
+		response = requests.post(url, json=payload, headers=headers, timeout=60)
 		response.raise_for_status()
 		data = response.json()
 		text_out = (
-			data.get("candidates", [{}])[0]
-			.get("content", {})
-			.get("parts", [{}])[0]
-			.get("text", "")
+			data.get("choices", [{}])[0]
+			.get("message", {})
+			.get("content", "")
 		)
+		if not text_out:
+			print("\n--- HF AI RAW JSON ---\n", data, "\n----------------------\n")
+
+		print("\n--- HF AI RAW RESPONSE ---\n", text_out, "\n----------------------\n")
 
 		parsed = {}
 		if text_out:
@@ -141,8 +142,9 @@ def _score_reply_with_gemini(text: str, items: list, attachments: list) -> dict:
 					except Exception:
 						parsed = {}
 
-		return parsed if isinstance(parsed, dict) else {}
+		return parsed if isinstance(parsed, dict) else {"error": "AI response not a dict", "raw": text_out}
 	except Exception as exc:
+		print("HF AI scoring error:", exc)
 		return {"error": str(exc)}
 
 
@@ -165,7 +167,7 @@ def _update_logs_with_replies(logs: list[dict], replies: list) -> list[dict]:
 		reply = reply_by_id.get(rfq_id) if rfq_id else reply_by_email.get(email_key)
 		if reply and (reply.get("body") or reply.get("attachments")):
 			items = log.get("items") or []
-			result = _score_reply_with_gemini(reply.get("body", ""), items, reply.get("attachments") or [])
+			result = _score_reply_with_huggingface(reply.get("body", ""), items, reply.get("attachments") or [])
 			log["response"] = reply.get("body")
 			log["score"] = result.get("score") if isinstance(result.get("score"), (int, float)) else 0
 			log["score_breakdown"] = result.get("breakdown") or {}
